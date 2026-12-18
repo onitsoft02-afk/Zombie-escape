@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEAD WARD: 폐병원 탈출 RPG</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <div id="game-wrapper">
+    <!-- 상단 HUD -->
+    <header id="hud-top">
+      <div class="hud-group player-stats">
+        <div class="avatar-box">
+          <canvas id="portrait-canvas" width="48" height="48"></canvas>
+          <span id="level-badge">Lv.1</span>
+        </div>
+        <div class="bars-box">
+          <div class="bar-row">
+            <span class="bar-label">HP</span>
+            <div class="bar-track hp-track">
+              <div id="hp-fill" class="bar-fill"></div>
+              <span id="hp-text" class="bar-text">100 / 100</span>
+            </div>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">EXP</span>
+            <div class="bar-track exp-track">
+              <div id="exp-fill" class="bar-fill"></div>
+              <span id="exp-text" class="bar-text">0 / 50 (ATK 25)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 바이러스 상태 & 단계 표시 (감염 게이지 없이 감염/치료 상태만 명확히 표시) -->
+      <div class="hud-group status-panel">
+        <div class="status-top-row">
+          <div class="status-title">생체 방역 상태</div>
+          <span id="stage-badge" class="stage-badge">STAGE 1 / 50</span>
+        </div>
+        <div id="infection-badge" class="badge-infected">
+          <span class="status-dot"></span>
+          <span id="infection-text">바이러스 감염됨 (탈출문 통과 불가)</span>
+        </div>
+      </div>
+
+      <!-- 인벤토리 & 목표 -->
+      <div class="hud-group inventory-panel">
+        <div class="inv-slot" id="slot-weapon" title="주무기: 야구방망이">
+          <div class="slot-icon">🏏</div>
+          <div class="slot-info">
+            <span class="slot-name">야구방망이</span>
+            <span class="slot-sub" id="bat-power">공격력 25</span>
+          </div>
+        </div>
+        <div class="inv-slot" id="slot-key" title="병실에 숨겨진 상자 열쇠">
+          <div class="slot-icon">🗝️</div>
+          <div class="slot-info">
+            <span class="slot-name">특수 보관함 열쇠</span>
+            <span class="slot-sub" id="key-count">0 / 2 개</span>
+          </div>
+        </div>
+        <div class="inv-slot" id="slot-vaccine" title="잠긴 상자에서 얻을 수 있는 백신">
+          <div class="slot-icon">💉</div>
+          <div class="slot-info">
+            <span class="slot-name">항바이러스 백신</span>
+            <span class="slot-sub" id="vaccine-status">미획득</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 메인 캔버스 영역 -->
+    <main id="canvas-container">
+      <canvas id="game-canvas" width="960" height="600"></canvas>
+
+      <!-- 미니맵 & 현재 구역 -->
+      <div id="minimap-box">
+        <div id="zone-name">중앙 복도</div>
+        <canvas id="minimap-canvas" width="168" height="126"></canvas>
+      </div>
+
+      <!-- 현재 임무 안내 -->
+      <div id="quest-tracker">
+        <div class="quest-header" id="quest-header-title">📋 1단계 탈출 목표</div>
+        <ul id="quest-list">
+          <li id="q-boss" class="hidden">25단계 좀비 보스 처치하기</li>
+          <li id="q-keys" class="active">병실들을 수색해 숨겨진 열쇠 2개 찾기 (0/2)</li>
+          <li id="q-box">격리 연구실의 잠긴 상자를 열어 백신 투여하기</li>
+          <li id="q-exit">로비의 방역 탈출문을 통해 다음 단계로 이동하기</li>
+        </ul>
+      </div>
+
+      <!-- 25단계 좀비 보스 전용 상단 체력바 -->
+      <div id="boss-hud" class="hidden">
+        <div class="boss-hud-header">
+          <span id="boss-name">☠️ [25단계 BOSS] 변이 감염체 좀비 보스</span>
+          <span id="boss-hp-text">950 / 950</span>
+        </div>
+        <div class="boss-bar-track">
+          <div id="boss-hp-fill"></div>
+        </div>
+      </div>
+
+      <!-- 상호작용 안내 토스트 -->
+      <div id="interact-prompt" class="hidden">
+        <span class="key-hint">E</span> <span id="interact-text">조사하기</span>
+      </div>
+
+      <!-- 하단 스토리/시스템 메시지 로그 -->
+      <div id="message-banner" class="hidden">
+        <span id="banner-text"></span>
+      </div>
+
+      <!-- 시작 / 게임오버 / 클리어 오버레이 -->
+      <div id="overlay-screen">
+        <div class="overlay-card">
+          <div class="tag-pill">TOP-DOWN PIXEL SURVIVAL RPG</div>
+          <h1 id="overlay-title">DEAD WARD : 폐병원 탈출</h1>
+          <p id="overlay-desc">
+            정신을 차려보니 좀비 바이러스로 폐허가 된 병원 안입니다.<br />
+            설상가상으로 당신 역시 <strong>좀비 바이러스에 감염</strong>되었습니다.<br />
+            병원 로비의 <strong>방역 탈출문</strong>은 생체 스캔을 통해 <strong>감염되지 않은 인간</strong>만 내보내 줍니다.<br /><br />
+            야구방망이로 비틀거리는 좀비들을 물리치고, 병실 곳곳을 수색해 <strong>숨겨진 열쇠</strong>를 찾아<br />
+            <strong>잠긴 상자</strong> 속 백신을 투여한 뒤 병원을 탈출하세요!
+          </p>
+
+          <div class="character-preview-row">
+            <div class="preview-item">
+              <canvas id="preview-player" width="60" height="60"></canvas>
+              <div class="preview-caption">
+                <strong>주인공 (일반인)</strong>
+                <span>걷기 · Shift 달리기 · 야구방망이 공격</span>
+              </div>
+            </div>
+            <div class="preview-item">
+              <canvas id="preview-zombie1" width="54" height="54"></canvas>
+              <div class="preview-caption">
+                <strong>좀비 1형 (물기)</strong>
+                <span>대기 · 비틀거림 · 접촉 물기</span>
+              </div>
+            </div>
+            <div class="preview-item">
+              <canvas id="preview-zombie2" width="54" height="54"></canvas>
+              <div class="preview-caption">
+                <strong>좀비 2형 (할퀴기)</strong>
+                <span>빠른 추적 · 접촉 할퀴기</span>
+              </div>
+            </div>
+            <div class="preview-item">
+              <canvas id="preview-zombie3" width="54" height="54"></canvas>
+              <div class="preview-caption">
+                <strong>좀비 3형 (기기/독액)</strong>
+                <span>바닥 기기 · 독액 뱉기</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="controls-guide">
+            <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 <kbd>방향키</kbd> : 이동 &nbsp;|&nbsp; <kbd>Shift</kbd>
+              + 이동 : 달리기 (뛰기 모션)</div>
+            <div><kbd>Space</kbd> 또는 <kbd>마우스 좌클릭</kbd> : 야구방망이 휘두르기 &nbsp;|&nbsp; <kbd>E</kbd> : 수색 / 상자 / 탈출문</div>
+          </div>
+
+          <div class="stage-select-row">
+            <label for="start-stage-select">시작 단계 (총 50단계 · 25단계 보스전):</label>
+            <select id="start-stage-select">
+              <option value="1" selected>1단계부터 시작 (기본 진행)</option>
+              <option value="10">10단계 (격리 구역)</option>
+              <option value="25">25단계 — ☠️ 좀비 보스전 바로 도전</option>
+              <option value="40">40단계 (지하 연구동)</option>
+              <option value="50">50단계 (최종 탈출 로비)</option>
+            </select>
+          </div>
+
+          <button id="start-btn" class="primary-btn">병원 탈출 시작하기</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- 하단 조작키 요약 바 -->
+    <footer id="hud-bottom">
+      <div class="control-item"><kbd>WASD / 방향키</kbd> 이동</div>
+      <div class="control-item"><kbd>Shift + 이동</kbd> 달리기</div>
+      <div class="control-item"><kbd>Space / 클릭</kbd> 야구방망이 공격</div>
+      <div class="control-item"><kbd>E</kbd> 수색 · 상자 · 탈출문</div>
+      <div class="control-item"><kbd>M</kbd> 효과음</div>
+    </footer>
+  </div>
+
+  <script src="sprites.js"></script>
+  <script src="game.js"></script>
+</body>
+
+</html>
